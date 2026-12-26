@@ -1,0 +1,52 @@
+version: '3'
+
+tasks:
+  setup:
+    desc: Install dependencies (needs uv and Python 3.11 or newer)
+    cmds:
+      - uv sync
+
+  test:
+    desc: Run every test, including the 10 cases from the brief
+    cmds:
+      - uv run pytest -q
+
+  problem:
+    desc: See the problem and the fix side by side on the brief's sample notices
+    cmds:
+      - uv run python scripts/problem_vs_solution.py
+
+  demo:
+    desc: Print the answers to cases Q1 to Q8 from the Iceberg Silver table
+    cmds:
+      - uv run python scripts/demo_brief.py
+
+  emit:
+    desc: "Emit synthetic notices to data/emitted/notices.jsonl. Example: task emit -- --facilities 200 --seed 7"
+    cmds:
+      - uv run python scripts/emit_notices.py {{.CLI_ARGS}}
+
+  load:
+    desc: Load the emitted notices (Bronze, Silver, checks) and show a late correction answered both ways
+    cmds:
+      - uv run python scripts/load_notices.py {{.CLI_ARGS}}
+
+  serve:
+    desc: Build the Gold star and one self-contained HTML report at data/demo/gold_report.html
+    cmds:
+      - uv run python scripts/serve_gold.py
+
+  api:
+    desc: Serve the watchlist API at http://127.0.0.1:8010/docs (run task serve first)
+    cmds:
+      - uv run python scripts/run_api.py
+
+  spike:
+    desc: "Re-run the storage timing test. Example: SCALE=1 task spike (SCALE=10 is 10 million notices)"
+    cmds:
+      - uv run python scripts/spike_001.py
+
+  lint:
+    desc: Check code style
+    cmds:
+      - uv run ruff check .

@@ -1,0 +1,34 @@
+[project]
+name = "alder-ridge-platform"
+version = "0.1.0"
+description = "Phase 1 of a fictional private credit lender data platform: bitemporal soft stress events. Synthetic data only."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.168.3",
+    "pyiceberg[pyarrow,sql-sqlite]>=0.12.0",
+    "uvicorn>=0.58.0",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+filterwarnings = [
+    "ignore:Delete operation did not match any records",
+    "ignore:Using `httpx` with `starlette.testclient`",
+]
+
+[dependency-groups]
+dev = [
+    "duckdb>=2.0.1",
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E501"]
