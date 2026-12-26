@@ -1,0 +1,29 @@
+# Data contract for the agent bank notice feed. Status: draft. The source team has not seen it.
+# Shape follows the Open Data Contract Standard idea: owner, impact, severity, schedule, fields, rules.
+name: agent_bank_notices
+version: 0.1.0
+status: draft
+owner: source team (role to be named)
+support_channel: one channel for contract questions (to be named)
+business_impact: >
+  A broken notice means a facility's status can be wrong on the morning Watchlist check,
+  and a drawdown could be approved on stale information.
+severity_if_broken: high
+schedule: notices arrive any time; the platform loads them in batches
+fields:
+  - {name: source_notice_id, type: string, required: true}
+  - {name: event_id, type: string, required: true}
+  - {name: facility_id, type: string, required: true}
+  - {name: stress_event_type_id, type: string, required: true}
+  - {name: action, type: string, required: true, allowed: [NEW, CORRECT, VOID]}
+  - {name: valid_from, type: timestamp, required: true, except_when_action: [VOID]}
+  - {name: valid_to, type: timestamp, required: true, except_when_action: [VOID]}
+  - {name: recorded_from, type: timestamp, required: true}
+  - {name: source_seq_no, type: integer, required: false}
+  - {name: tenant_id, type: string, required: true}
+  - {name: data_owner_id, type: string, required: true}
+rules:
+  - {name: valid_range, text: valid_from is before valid_to, dead_letter_reason: invalid_valid_range}
+  - {name: event_id_present, text: every notice names its event, dead_letter_reason: missing_event_id}
+  - {name: action_known, text: action is one of the allowed values, dead_letter_reason: unknown_action}
+  - {name: no_silent_edits, text: a resent notice keeps its content, dead_letter_reason: notice_changed_on_resend}

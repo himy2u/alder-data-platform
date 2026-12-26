@@ -69,3 +69,10 @@ def test_hash_ignores_nothing_that_changes_meaning():
     a, b = emit.make_notices(40, seed=7)[:2]
     assert a["record_hash"] != b["record_hash"]
     json.dumps(a)
+
+
+def test_emitted_notices_conform_to_the_data_contract():
+    from edp.contract import check_notice
+
+    for notice in emit.make_notices(200, seed=7):
+        assert check_notice(notice) == [], notice["source_notice_id"]

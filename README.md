@@ -69,3 +69,12 @@ The brief, the options paper, the timed test, the decision record and the design
 ## Not built yet
 
 A live feed, a stream processor, a scheduler, access control, a schema contract, a catalog and semantic layer, monitoring and runbooks. These are Phase 2 and later.
+
+## Documents in this repo
+
+| File | What it is |
+|---|---|
+| `contracts/notice_feed.yaml` | Draft data contract for the notice feed, checked by tests |
+| `docs/data-quality-spec.md` | Each check: what is measured, the rule, when it runs, what built means |
+| `docs/readiness-checklist.md` | Production readiness items with their current state |
+| `docs/post-incident-review-TEMPLATE.md` | Template for reviewing an incident |

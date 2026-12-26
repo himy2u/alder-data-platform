@@ -6,7 +6,9 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 from pyiceberg.catalog.sql import SqlCatalog
+from pyiceberg.exceptions import NoSuchTableError
 from pyiceberg.expressions import AlwaysTrue, And, EqualTo, In
+from pyiceberg.transforms import IdentityTransform
 
 # The first load deletes nothing, so the table library warns. Expected, not a problem.
 warnings.filterwarnings("ignore", message="Delete operation did not match any records")
@@ -37,6 +39,28 @@ def _catalog(warehouse):
     )
 
 
+SORT_COLUMNS = ["facility_id", "recorded_to", "valid_to"]
+
+
+def _silver_table(catalog, arrow_table):
+    """Create Silver partitioned by tenant_id with the sort order (facility_id, recorded_to, valid_to)."""
+    catalog.create_namespace_if_not_exists("silver")
+    try:
+        return catalog.load_table(SILVER_TABLE)
+    except NoSuchTableError:
+        table = catalog.create_table(SILVER_TABLE, schema=arrow_table.schema)
+        with table.update_spec() as spec:
+            spec.add_identity("tenant_id")
+        with table.update_sort_order() as order:
+            for column in SORT_COLUMNS:
+                order.asc(column, IdentityTransform())
+        return table
+
+
+def _sorted(arrow_table):
+    return arrow_table.sort_by([(c, "ascending") for c in ["tenant_id"] + SORT_COLUMNS])
+
+
 def _to_arrow(rows):
     typed = []
     for row in rows:
@@ -52,8 +76,7 @@ def replace_events_in_silver(rows, warehouse):
     """Delete every row of the touched events, then add the rebuilt rows, in one commit."""
     arrow_table = _to_arrow(rows)
     catalog = _catalog(warehouse)
-    catalog.create_namespace_if_not_exists("silver")
-    table = catalog.create_table_if_not_exists(SILVER_TABLE, schema=arrow_table.schema)
+    table = _silver_table(catalog, arrow_table)
 
     touched = {}
     for row in rows:
@@ -62,15 +85,14 @@ def replace_events_in_silver(rows, warehouse):
     with table.transaction() as tx:
         for tenant, event_ids in touched.items():
             tx.delete(And(EqualTo("tenant_id", tenant), In("event_id", sorted(event_ids))))
-        tx.append(arrow_table)
+        tx.append(_sorted(arrow_table))
 
 
 def write_silver_iceberg(rows, warehouse):
     arrow_table = _to_arrow(rows)
     catalog = _catalog(warehouse)
-    catalog.create_namespace_if_not_exists("silver")
-    table = catalog.create_table_if_not_exists(SILVER_TABLE, schema=arrow_table.schema)
-    table.append(arrow_table)
+    table = _silver_table(catalog, arrow_table)
+    table.append(_sorted(arrow_table))
 
 
 def read_silver_iceberg(warehouse):
