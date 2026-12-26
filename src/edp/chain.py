@@ -41,7 +41,7 @@ def split_notices(notices):
     good, dead, seen = [], [], {}
     for notice in notices:
         problem = _first_problem(notice)
-        notice_id = notice.get("source_notice_id")
+        notice_id = (notice.get("tenant_id"), notice.get("source_notice_id")) if notice.get("source_notice_id") else None
         if problem is None and notice_id:
             if notice_id in seen:
                 if seen[notice_id] == notice.get("record_hash"):

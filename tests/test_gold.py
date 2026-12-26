@@ -21,6 +21,10 @@ def build_silver(tmp_path):
     return read_silver_iceberg(tmp_path / "wh")
 
 
+def _owned(rows):
+    return [dict(r, tenant_id="TEN-001", data_owner_id="GP-001") for r in rows]
+
+
 def test_daily_scan_includes_facilities_with_no_events(tmp_path):
     silver = build_silver(tmp_path)
 
@@ -38,9 +42,9 @@ def test_each_snapshot_stores_the_k_it_used_and_a_rerun_does_not_duplicate(tmp_p
     facilities = ["FAC-101", "FAC-102"]
     k1, k2 = utc(12, 10, 12, 0), utc(12, 15, 12, 0)
 
-    write_gold_snapshot(daily_scan(silver, facilities, k1), tmp_path / "wh")
-    write_gold_snapshot(daily_scan(silver, facilities, k2), tmp_path / "wh")
-    write_gold_snapshot(daily_scan(silver, facilities, k2), tmp_path / "wh")
+    write_gold_snapshot(_owned(daily_scan(silver, facilities, k1)), tmp_path / "wh")
+    write_gold_snapshot(_owned(daily_scan(silver, facilities, k2)), tmp_path / "wh")
+    write_gold_snapshot(_owned(daily_scan(silver, facilities, k2)), tmp_path / "wh")
 
     rows = read_gold_snapshots(tmp_path / "wh")
     assert len(rows) == 4

@@ -59,12 +59,12 @@ def run_lake(bronze_path, warehouse, dead_path, batch_ids=None, quarantine_dir=N
         detail = f"{len(dead)} of {len(in_scope)} notices are bad"
         return _quarantine(quarantine_dir, batch_ids, "too_many_dead_letters", detail, in_scope, dead)
 
-    expected_ids = {n["source_notice_id"] for chain in groups.values() for n in chain}
+    expected_ids = {(n["tenant_id"], n["source_notice_id"]) for chain in groups.values() for n in chain}
     silver_rows = []
     for chain in groups.values():
         silver_rows.extend(build_chain(chain))
 
-    missing = expected_ids - {r["source_notice_id"] for r in silver_rows}
+    missing = expected_ids - {(r["tenant_id"], r["source_notice_id"]) for r in silver_rows}
     if missing:
         detail = f"notices not in Silver: {sorted(missing)}"
         return _quarantine(quarantine_dir, batch_ids, "reconciliation_failed", detail, in_scope, dead)

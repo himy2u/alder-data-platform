@@ -1,4 +1,4 @@
-"""Silver is partitioned by tenant_id and sorted by (facility_id, recorded_to, valid_to).
+"""Silver is partitioned by tenant_id and sorted by (data_owner_id, facility_id, recorded_to, valid_to).
 
 These tests check the table layout and that readers can skip files. They do not time anything.
 """
@@ -64,6 +64,30 @@ def test_rows_are_stored_in_sort_order(tmp_path):
     table = _two_tenant_table(tmp_path)
 
     rows = table.scan(row_filter=EqualTo("tenant_id", "TENANT-A")).to_arrow().to_pylist()
-    keys = [(r["facility_id"], r["recorded_to"], r["valid_to"]) for r in rows]
+    keys = [(r["data_owner_id"], r["facility_id"], r["recorded_to"], r["valid_to"]) for r in rows]
 
     assert keys == sorted(keys)
+
+
+def test_gold_snapshot_tables_are_partitioned_by_snapshot_day(star_warehouse):
+    from edp.gold_model import BRIDGE_TABLE, DIM_FACILITY
+    from edp.lake import GOLD_TABLE
+
+    catalog = _catalog(star_warehouse)
+
+    for name in (GOLD_TABLE, BRIDGE_TABLE):
+        table = catalog.load_table(name)
+        assert [f.name for f in table.spec().fields] == ["snapshot_day"], name
+        assert len(list(table.scan().plan_files())) == 3, name  # snapshots on Dec 05, 10 and 15
+    assert catalog.load_table(DIM_FACILITY).spec().fields == ()
+
+
+def test_one_snapshot_reads_only_its_own_files(star_warehouse):
+    from edp.lake import GOLD_TABLE
+
+    table = _catalog(star_warehouse).load_table(GOLD_TABLE)
+    one_day = datetime(2026, 12, 10, 12, tzinfo=UTC)
+
+    files = list(table.scan(row_filter=EqualTo("snapshot_k", one_day.isoformat())).plan_files())
+
+    assert len(files) == 1

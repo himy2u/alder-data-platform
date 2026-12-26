@@ -4,6 +4,7 @@ fact    gold.fct_facility_status_daily   one row per facility per snapshot_k (bu
 bridge  gold.bridge_status_event        one row per facility, snapshot_k and active event
 dims    gold.dim_facility, gold.dim_status, gold.dim_stress_event_type
 
+The fact and the bridge carry tenant_id and data_owner_id, copied from dim_facility, so row access can be applied to them.
 Facility attributes are a synthetic stand-in. The real source of facility reference data is not known yet.
 """
 from edp.asof import NORMAL, WATCHLIST, WATCHLIST_HIGH_RISK, active_events, daily_scan
@@ -47,12 +48,20 @@ def publish_star(silver, facility_seed, k, warehouse):
     Iceberg commits one table at a time. The bridge goes first so a reader who finds a fact row
     always finds its events.
     """
+    tenants = {f["tenant_id"] for f in facility_seed}
+    if len(tenants) != 1:
+        raise ValueError("publish_star takes the facilities of one tenant at a time")
+    tenant = tenants.pop()
+    silver = [r for r in silver if r.get("tenant_id") == tenant]
     facility_ids = [f["facility_id"] for f in facility_seed]
-    replace_rows(DIM_FACILITY, facility_seed, warehouse)
+    owner = {f["facility_id"]: {"tenant_id": f["tenant_id"], "data_owner_id": f["data_owner_id"]} for f in facility_seed}
+    replace_rows(DIM_FACILITY, facility_seed, warehouse, key="tenant_id")
     replace_rows(DIM_STATUS, STATUS_ROWS, warehouse)
     replace_rows(DIM_EVENT_TYPE, EVENT_TYPE_ROWS, warehouse)
-    replace_rows(BRIDGE_TABLE, build_bridge(silver, facility_ids, k), warehouse, key="snapshot_k")
-    write_gold_snapshot(daily_scan(silver, facility_ids, k), warehouse)
+    bridge = [dict(row, **owner[row["facility_id"]]) for row in build_bridge(silver, facility_ids, k)]
+    replace_rows(BRIDGE_TABLE, bridge, warehouse, key=["snapshot_k", "tenant_id"])
+    scan = [dict(row, **owner[row["facility_id"]]) for row in daily_scan(silver, facility_ids, k)]
+    write_gold_snapshot(scan, warehouse)
 
 
 def read_star(warehouse):

@@ -8,7 +8,7 @@ import pyarrow.parquet as pq
 from pyiceberg.catalog.sql import SqlCatalog
 from pyiceberg.exceptions import NoSuchTableError
 from pyiceberg.expressions import AlwaysTrue, And, EqualTo, In
-from pyiceberg.transforms import IdentityTransform
+from pyiceberg.transforms import DayTransform, IdentityTransform
 
 # The first load deletes nothing, so the table library warns. Expected, not a problem.
 warnings.filterwarnings("ignore", message="Delete operation did not match any records")
@@ -39,7 +39,7 @@ def _catalog(warehouse):
     )
 
 
-SORT_COLUMNS = ["facility_id", "recorded_to", "valid_to"]
+SORT_COLUMNS = ["data_owner_id", "facility_id", "recorded_to", "valid_to"]
 
 
 def _silver_table(catalog, arrow_table):
@@ -54,6 +54,19 @@ def _silver_table(catalog, arrow_table):
         with table.update_sort_order() as order:
             for column in SORT_COLUMNS:
                 order.asc(column, IdentityTransform())
+        return table
+
+
+def _gold_table(catalog, name, arrow_table):
+    """Create a Gold table partitioned by the day of snapshot_k when it has that column."""
+    catalog.create_namespace_if_not_exists(name.split(".")[0])
+    try:
+        return catalog.load_table(name)
+    except NoSuchTableError:
+        table = catalog.create_table(name, schema=arrow_table.schema)
+        if "snapshot_k" in arrow_table.schema.names:
+            with table.update_spec() as spec:
+                spec.add_field("snapshot_k", DayTransform(), "snapshot_day")
         return table
 
 
@@ -108,11 +121,10 @@ def write_gold_snapshot(scan_rows, warehouse):
     """Append a scan to the Gold snapshot table. Rerunning the same snapshot_k replaces it."""
     arrow_table = _to_arrow(scan_rows)
     catalog = _catalog(warehouse)
-    catalog.create_namespace_if_not_exists("gold")
-    table = catalog.create_table_if_not_exists(GOLD_TABLE, schema=arrow_table.schema)
+    table = _gold_table(catalog, GOLD_TABLE, arrow_table)
     with table.transaction() as tx:
-        for k in {r["snapshot_k"] for r in scan_rows}:
-            tx.delete(EqualTo("snapshot_k", k.isoformat()))
+        for k, tenant in {(r["snapshot_k"], r["tenant_id"]) for r in scan_rows}:
+            tx.delete(And(EqualTo("snapshot_k", k.isoformat()), EqualTo("tenant_id", tenant)))
         tx.append(arrow_table)
 
 
@@ -122,25 +134,31 @@ def read_gold_snapshots(warehouse):
     return sorted(rows, key=lambda r: (r["snapshot_k"], r["facility_id"]))
 
 
+def _equals(columns, values):
+    conditions = [EqualTo(c, v.isoformat() if hasattr(v, "isoformat") else v) for c, v in zip(columns, values, strict=True)]
+    return conditions[0] if len(conditions) == 1 else And(*conditions)
+
+
 def replace_rows(table_name, rows, warehouse, key=None):
     """Replace rows of a Gold table in one commit.
 
-    key=None replaces the whole table (small dimension tables).
-    key="snapshot_k" replaces only the snapshots present in rows (rerun safe).
+    key=None replaces the whole table (small shared dimension tables).
+    key="snapshot_k", or a list such as ["snapshot_k", "tenant_id"], replaces only the rows whose key
+    values are present in rows (rerun safe, and one tenant never replaces another tenant's rows).
     """
     if not rows:
         return
     arrow_table = _to_arrow(rows)
     catalog = _catalog(warehouse)
-    catalog.create_namespace_if_not_exists(table_name.split(".")[0])
     existed = catalog.table_exists(table_name)
-    table = catalog.create_table_if_not_exists(table_name, schema=arrow_table.schema)
+    table = _gold_table(catalog, table_name, arrow_table)
     with table.transaction() as tx:
         if existed and key is None:
             tx.delete(AlwaysTrue())
         elif existed:
-            for value in {r[key] for r in rows}:
-                tx.delete(EqualTo(key, value.isoformat() if hasattr(value, "isoformat") else value))
+            columns = [key] if isinstance(key, str) else list(key)
+            for values in {tuple(r[c] for c in columns) for r in rows}:
+                tx.delete(_equals(columns, values))
         tx.append(arrow_table)
 
 
