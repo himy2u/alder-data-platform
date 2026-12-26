@@ -1,6 +1,6 @@
 """Gold star schema over the status snapshot.
 
-fact    gold.facility_status_snapshot   one row per facility per snapshot_k (built in lake.py)
+fact    gold.fct_facility_status_daily   one row per facility per snapshot_k (built in lake.py)
 bridge  gold.bridge_status_event        one row per facility, snapshot_k and active event
 dims    gold.dim_facility, gold.dim_status, gold.dim_stress_event_type
 
@@ -61,5 +61,5 @@ def read_star(warehouse):
         "status": read_table_rows(DIM_STATUS, warehouse),
         "event_type": read_table_rows(DIM_EVENT_TYPE, warehouse),
         "bridge": read_table_rows(BRIDGE_TABLE, warehouse),
-        "fact": read_table_rows("gold.facility_status_snapshot", warehouse),
+        "fact": read_table_rows("gold.fct_facility_status_daily", warehouse),
     }

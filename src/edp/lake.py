@@ -79,7 +79,7 @@ def read_silver_iceberg(warehouse):
     return sorted(rows, key=lambda r: r["event_version"])
 
 
-GOLD_TABLE = "gold.facility_status_snapshot"
+GOLD_TABLE = "gold.fct_facility_status_daily"
 
 
 def write_gold_snapshot(scan_rows, warehouse):
