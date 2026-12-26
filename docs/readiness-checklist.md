@@ -11,7 +11,7 @@ Status: draft. Each item carries a stage tag. An item that does not apply is mar
 | Build | Rerun gives the same tables | Done, tested |
 | Build | Silver rebuilt from raw notices gives the same rows | Done, tested |
 | Build | Table layout: Silver by tenant with owner in the sort order, Gold by snapshot day | Done, tested. Bronze by load date: designed |
-| Deploy | Changes pass lint and tests in CI before merge | Workflow written (`.github/workflows/ci.yml`). Not yet seen running on the hosted service |
+| Deploy | Changes pass lint and tests in CI before merge | Workflow in `.github/workflows/ci.yml`. First hosted run passed on 2026-12-26 |
 | Deploy | Infrastructure as code and policy checks | Not done. Phase 2 |
 | Operate | Alerts for quarantine, slow batch and freshness lag | Not done. Alert tool not chosen |
 | Operate | Runbook for each alert, with checks, expected results and a stop condition | Not done. Template only |
